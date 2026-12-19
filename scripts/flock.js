@@ -1,6 +1,7 @@
-// A slowly bending flight path keeps the birds together. Each bird has its own
-// depth, wing beat and steering delay, so the flock turns in a wave.
 (() => {
+  // Set to false for autonomous flight without mouse, pen or touch tracking.
+  const FOLLOW_POINTER = false;
+
   const hero = document.querySelector(".hero");
   const canvas = hero.querySelector("canvas");
   const ctx = canvas.getContext("2d");
@@ -9,109 +10,133 @@
   const toggle = hero.querySelector(".motion");
   const intro = hero.querySelector(".intro");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  const tau = 2 * Math.PI;
-  const { sin, cos } = Math;
+  const { sin, cos, random } = Math;
   const clamp = value => Math.min(1, Math.max(0, value));
-  const birds = Array.from({ length: 190 }, (_, i) => ({
-    offset: (i * 0.618034 % 1) - 0.5,
-    spread: Math.random() + Math.random() + Math.random() - 1.5,
-    depth: Math.random() ** 2,
-    phase: Math.random() * tau,
-    speed: 0.65 + Math.random() * 0.65,
-    x: 0, y: 0,
-  }));
-
-  let width, height, textWidth, textTop, textBottom, count;
-  let time = 0, previous = 0, frame, attraction = 0;
-  let target = null;
+  const birds = [];
+  let width, height, mobile, restY, textWidth, textTop, textBottom, count;
+  let time = 0, previous = 0, frame;
   let paused = reduced.matches;
   let visible = false;
 
-  // A tapered body and curved wings, with short glides between flaps.
-  function drawBird(x, y, size, bank, phase, opacity) {
-    const flap = sin(phase) * (0.37 + 0.3 * sin(phase * 0.24));
-    const tip = -0.29 + flap;
-    const elbow = -0.26 + flap * 0.55;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(bank);
-    ctx.scale(size, size);
-    ctx.globalAlpha = opacity;
-    ctx.beginPath();
-    ctx.moveTo(0, -0.12);
-    ctx.quadraticCurveTo(-0.38, elbow - 0.32, -1, tip - 0.08);
-    ctx.quadraticCurveTo(-0.45, elbow - 0.06, -0.08, 0.09);
-    ctx.lineTo(0, 0.23);
-    ctx.lineTo(0.09, 0.09);
-    ctx.quadraticCurveTo(0.45, elbow - 0.15, 1, tip - 0.22);
-    ctx.quadraticCurveTo(0.42, elbow - 0.37, 0, -0.12);
-    ctx.fill();
-    ctx.restore();
+  // A dispersed cloud with softer edges. Each bird circulates independently
+  // through its cross-section while waves travel along the flock.
+  function createBird() {
+    const along = random() * 2 - 1;
+    return {
+      along,
+      radius: Math.sqrt(random() * (1 - along * along)),
+      phase: random() * Math.PI * 2,
+      orbit: random() * Math.PI * 2,
+      speed: 0.14 + random() * 0.18,
+      depth: random(),
+      beat: 6 + random() * 5,
+    };
   }
 
-  function paint(dt, reset = false) {
-    ctx.resetTransform();
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.scale(canvas.width / width, canvas.height / height);
-    ctx.fillStyle = "#173551";
-    const following = target && time - target.time < 5;
-    attraction += ((following ? 1 : 0) - attraction) * (1 - Math.exp(-1.35 * dt));
-    const centerX = 0.5 + ((target?.x ?? 0.5) - 0.5) * attraction;
-    const centerY = 0.63 + ((target?.y ?? 0.63) - 0.63) * attraction;
-    const mobile = width < 680;
+  // Ease the steering separately from the flight path. A sudden pointer move
+  // changes the destination without snapping the flock or flattening its waves.
+  const pointer = { x: 0, y: 0, until: 0 };
+  const steering = { x: 0, y: 0, pull: 0 };
+  function steer(dt) {
+    const active = time < pointer.until;
+    const ease = 1 - Math.exp(-dt * (active ? 0.72 : 0.45));
+    steering.x += ((active ? pointer.x : 0) - steering.x) * ease;
+    steering.y += ((active ? pointer.y : 0) - steering.y) * ease;
+    steering.pull += (Number(active) - steering.pull) * ease;
+  }
+
+  // The shoulders stay raised as the tips sweep down. Each wing tapers
+  // separately into the body so the silhouette stays open during a glide.
+  function drawBird(x, y, size, bank, flap, opacity) {
+    const wing = size * (1 - 0.12 * flap * flap);
+    const leftWing = wing * (1 - 0.25 * bank);
+    const rightWing = wing * (1 + 0.25 * bank);
+    const tip = y - size * (0.46 + 0.49 * flap);
+    const shoulder = y - size * (0.67 + 0.29 * flap);
+    const tilt = bank * wing;
+    const joint = wing * 0.42;
+    const edge = size * 0.32;
+    ctx.globalAlpha = opacity;
+    ctx.beginPath();
+    ctx.moveTo(x - leftWing, tip - tilt);
+    ctx.quadraticCurveTo(x - joint, shoulder - tilt * 0.42, x, y - size * 0.12);
+    ctx.quadraticCurveTo(x + joint, shoulder + tilt * 0.42, x + rightWing, tip + tilt);
+    ctx.quadraticCurveTo(x + joint, shoulder + tilt * 0.42 + edge, x + size * 0.1, y + size * 0.12);
+    ctx.lineTo(x - bank * size * 0.3, y + size * 0.38);
+    ctx.lineTo(x - size * 0.1, y + size * 0.12);
+    ctx.quadraticCurveTo(x - joint, shoulder - tilt * 0.42 + edge, x - leftWing, tip - tilt);
+    ctx.fill();
+  }
+
+  function paint() {
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = "#263e55";
+    const centerX = 0.5 + 0.052 * sin(time * 0.19) + steering.x;
+    const centerY = restY + 0.035 * sin(time * 0.24) + steering.y;
+    const span = (mobile ? 0.45 : 0.42) + 0.042 * sin(time * 0.32) - steering.pull * 0.055;
+    const thickness = (mobile ? 0.19 : 0.2) + 0.03 * cos(time * 0.39) - steering.pull * 0.024;
 
     for (let i = 0; i < count; i++) {
       const b = birds[i];
-      const t = time * b.speed;
-      const u = b.offset + 0.038 * sin(t * 0.48 + b.phase);
-      const bend = mobile
-        ? (i % 3 === 0 ? 0.43 + 0.14 * u : -0.04 - 0.09 * u) + 0.027 * sin(9 * u + time * 0.33)
-        : 1.05 * u * u + 0.26 * u + 0.05 * sin(13 * u - time * 0.38);
-      const scatter = b.spread * (0.097 + 0.055 * sin(17 * u + time * 0.35));
-      const drift = 0.023 * cos(t * 0.65 + b.phase);
-      const x = centerX + u * (0.96 - 0.52 * attraction) + 0.036 * sin(time * 0.27);
-      const y = centerY - bend * (1 - attraction)
-        + scatter * (mobile ? 0.63 : 1) + drift + attraction * 0.07 * sin(u * 12 + time);
-      const ease = reset ? 1 : 1 - Math.exp(-dt * (1.35 + b.depth + u));
-      b.x += (x - b.x) * ease;
-      b.y += (y - b.y) * ease;
+      const orbit = time * b.speed + b.orbit;
+      const drift = time * (b.speed + 0.12) + b.phase;
+      const u = b.along + 0.073 * sin(drift) + 0.021 * cos(orbit * 2);
+      const v = b.radius * cos(orbit);
+      const z = b.radius * sin(orbit);
 
-      const px = b.x * width;
-      const py = b.y * height;
-      // Protect the title and its narrower stack of links during a fly-through.
-      const halfWidth = py < textTop + (textBottom - textTop) * 0.42 ? textWidth / 2 : 160;
-      const clearance = Math.max(Math.abs(px - width / 2) - halfWidth, textTop - py, py - textBottom);
-      const focus = clamp((clearance + 6) / 55);
-      const size = (2.5 + 8.5 * b.depth) * (mobile ? 0.76 : 1) * (0.57 + 0.43 * focus);
-      const opacity = (0.52 + 0.45 * b.depth) * (0.07 + 0.93 * focus);
-      const bank = 0.32 * sin(b.phase + t * 0.5) - 0.38 * u;
-      drawBird(px, py, size, bank, t * 5.2 + b.phase, opacity);
+      // Local compression travels through the cloud, gathering birds in
+      // one part while adjacent parts fan out. No pairwise neighbour search.
+      const wave = 4.7 * u - time * 0.51 + z * 0.8;
+      const fold = 2.9 * u + time * 0.34 + v * 0.65;
+      const sweep = u + 0.084 * sin(wave) + 0.078 * sin(fold + z);
+      const bend = -0.098 * sin(fold) + 0.044 * cos(wave + v);
+      const spread = thickness * (1 + 0.32 * cos(wave) + 0.17 * sin(fold));
+      const x = (centerX + span * sweep + 0.032 * v) * width;
+      const y = (centerY + bend + spread * v + 0.022 * sin(drift * 1.6)) * height;
+      if (x < -10 || x > width + 10 || y < -10 || y > height + 10) continue;
+
+      const halfWidth = y < textTop + (textBottom - textTop) * 0.45 ? textWidth / 2 : 160;
+      const clearance = Math.max(Math.abs(x - width / 2) - halfWidth, textTop - y, y - textBottom);
+      const focus = 0.23 + 0.77 * clamp(clearance / (mobile ? 36 : 65));
+      const depth = 0.80 * b.depth + 0.20 * (0.5 + z * 0.5);
+      const size = 2.65 + 3.8 * depth * depth;
+      const bank = 0.32 * sin(wave + orbit * 0.3) + 0.24 * cos(drift);
+      const flap = sin(time * b.beat + b.phase);
+      drawBird(x, y, size, bank, flap, focus * (0.18 + 0.42 * depth));
     }
   }
 
   function resize() {
     width = hero.clientWidth;
     height = hero.clientHeight;
-    const ratio = Math.min(window.devicePixelRatio, 2);
-    canvas.width = width * ratio;
-    canvas.height = height * ratio;
+    mobile = width < 680;
+    restY = mobile ? 0.62 : 0.57;
+    // Bound both pixel work and bird count on large, high-density screens.
+    const ratio = Math.min(window.devicePixelRatio, 2, Math.sqrt(4_000_000 / (width * height)));
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
     textWidth = intro.offsetWidth;
     textTop = intro.getBoundingClientRect().top - hero.getBoundingClientRect().top;
     textBottom = textTop + intro.offsetHeight;
-    count = Math.min(birds.length, Math.max(68, Math.round(width / 8)));
-    paint(0, true);
+    // Leave enough clear sky between the larger wings in dense folds.
+    count = Math.min(1650, Math.max(340, Math.round(width * height / 780)));
+    while (birds.length < count) birds.push(createBird());
+    paint();
   }
 
   function animate(now) {
-    const dt = Math.min((now - previous) / 1000, 0.05);
+    const dt = previous ? Math.min((now - previous) / 1000, 0.05) : 0;
     previous = now;
     time += dt;
-    paint(dt);
+    steer(dt);
+    paint();
     frame = requestAnimationFrame(animate);
   }
 
   function sync() {
     cancelAnimationFrame(frame);
+    previous = 0;
     if (visible && !document.hidden && !paused) frame = requestAnimationFrame(animate);
     toggle.classList.toggle("paused", paused);
     toggle.title = paused ? "Play birds" : "Pause birds";
@@ -121,14 +146,19 @@
   function follow(event) {
     if (paused || event.target.closest("button, a")) return;
     const rect = hero.getBoundingClientRect();
-    target = { x: event.clientX / width, y: (event.clientY - rect.top) / height, time };
+    pointer.x = (clamp((event.clientX - rect.left) / width) - 0.5) * 0.55;
+    pointer.y = (clamp((event.clientY - rect.top) / height) - restY) * 0.62;
+    pointer.until = time + 6;
   }
 
-  hero.addEventListener("pointermove", follow, { passive: true });
-  hero.addEventListener("pointerdown", follow, { passive: true });
-  hero.addEventListener("pointerleave", event => {
-    if (target && event.pointerType !== "touch") target.time = -Infinity;
-  });
+  if (FOLLOW_POINTER) {
+    hero.addEventListener("pointermove", follow, { passive: true });
+    hero.addEventListener("pointerdown", follow, { passive: true });
+    hero.addEventListener("pointerleave", event => {
+      if (event.pointerType !== "touch") pointer.until = 0;
+    });
+  }
+
   toggle.addEventListener("click", () => { paused = !paused; sync(); });
   reduced.addEventListener("change", () => { paused = reduced.matches; sync(); });
   document.addEventListener("visibilitychange", sync);
