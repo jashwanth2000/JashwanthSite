@@ -1,0 +1,98 @@
+.hero {
+  height: 100vh;
+  height: 100svh;
+  min-height: 580px;
+  position: relative;
+  isolation: isolate;
+  background: #e3edf6 url("../assets/dawn.webp") center bottom / 100% 100% no-repeat;
+}
+.hero canvas {
+  position: absolute;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.intro {
+  position: absolute;
+  top: 42%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: max-content;
+  max-width: 96%;
+  text-align: center;
+}
+h1 {
+  font-size: clamp(55px, 7.2vw, 125px);
+  letter-spacing: -.054em;
+  line-height: 1.02;
+  font-weight: 450;
+}
+h1 span { white-space: nowrap; }
+.role {
+  margin-top: 12px;
+  font-size: clamp(21px, 1.92vw, 32px);
+  line-height: 1.4;
+  font-weight: 500;
+  letter-spacing: -.02em;
+}
+.location {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: clamp(15px, 1.22vw, 19px);
+  color: #425c72;
+}
+.location svg { width: 1em; height: 1em; }
+.socials { margin-top: 22px; display: flex; justify-content: center; gap: 13px; }
+.socials a, .motion, .scroll {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  transition: transform .25s, background .25s;
+}
+.socials a:hover { transform: translateY(-3px); background: #ffffff96; }
+.scroll, .motion { position: absolute; bottom: clamp(22px, 5vh, 56px); }
+.scroll {
+  left: 50%;
+  margin-left: -22px;
+  background: #ffffff66;
+  border: 1px solid #ffffffcf;
+  backdrop-filter: blur(6px);
+}
+.scroll:hover { background: #fffd; transform: translateY(4px); }
+.motion {
+  right: 3.5%;
+  background: #122d4355;
+  color: #fff;
+  border: 1px solid #ffffff80;
+}
+.motion:hover { background: #122d4390; }
+.motion svg { width: 18px; height: 18px; stroke-width: 2.4; }
+.motion .play { fill: currentColor; stroke-width: 1; }
+.motion.paused .pause, .motion:not(.paused) .play { display: none; }
+
+@media (max-aspect-ratio: 6/5) {
+  .hero { background-size: auto 100%; }
+}
+@media (max-width: 680px) {
+  .intro { top: 43%; }
+  h1 { font-size: clamp(47px, 13.6vw, 75px); max-width: 9em; }
+  h1 span { display: block; }
+  .role { font-size: clamp(18px, 5.2vw, 22px); margin-top: 16px; }
+  .location { margin-top: 7px; }
+  .socials { margin-top: 16px; }
+  .motion { right: var(--gutter); }
+}
+@media (max-height: 580px) and (orientation: landscape) {
+  .hero { min-height: 440px; }
+  .intro { top: 48%; }
+  h1 { font-size: min(7vw, 76px); max-width: none; }
+  h1 span { display: inline; }
+  .role { margin-top: 4px; }
+  .socials, .location { margin-top: 2px; }
+}
