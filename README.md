@@ -1,5 +1,7 @@
 # Jashwanth Gowda BS
 
+GitHub Pages project URL: https://jashwanth2000.github.io/JashwanthSite/
+
 Open `index.html` directly or serve the directory with `python -m http.server 5174 --bind 127.0.0.1`. No build or package installation is required. Assets and links use relative paths so the same files work at the root of a domain or in a GitHub Pages project.
 
 ## Add experience
