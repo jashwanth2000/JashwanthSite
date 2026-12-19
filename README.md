@@ -4,6 +4,15 @@ GitHub Pages project URL: https://jashwanth2000.github.io/JashwanthSite/
 
 Open `index.html` directly or serve the directory with `python -m http.server 5174 --bind 127.0.0.1`. No build or package installation is required. Assets and links use relative paths so the same files work at the root of a domain or in a GitHub Pages project.
 
+## Bird movement
+
+Set `FOLLOW_POINTER` near the top of [scripts/flock.js](scripts/flock.js) and reload the page.
+
+- `const FOLLOW_POINTER = false;` keeps the independent flight and waves without tracking the pointer. This is the default.
+- `const FOLLOW_POINTER = true;` lets the flock drift toward the mouse, pen or touch position, then ease back after inactivity.
+
+Both settings keep the pause and play button, respect reduced motion and suspend animation when the hero is offscreen.
+
 ## Add experience
 
 Edit the `roles` array in [scripts/experience.js](scripts/experience.js). Add one object for each role, newest first. Replace the sample text below with your details.
